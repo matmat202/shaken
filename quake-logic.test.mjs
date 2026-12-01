@@ -6,6 +6,16 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const L = await import(process.env.LOGIC ? pathToFileURL(process.env.LOGIC).href : './quake-logic.js');
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
+// Fixtures live in ../test/ in the working tree and in ./test/ in the published copy (which
+// is flat). ./test/ is tried FIRST: a worktree's .publish is a symlink into the main checkout,
+// so ../test/ there resolves to the MAIN tree's fixtures and the staged suite would grade a
+// shipped copy against data it is not shipping (proved 2026-12-01: the staged suite passed
+// 329/329 with its own fixture.json gutted to 3 features). Missing in both is a hard failure.
+const fixture = (name) => {
+  const hit = [here(`./test/${name}`), here(`../test/${name}`)].find(existsSync);
+  if (!hit) { console.log(`FAIL fixture ${name} is in neither ./test/ nor ../test/`); process.exit(1); }
+  return hit;
+};
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = '') => { if (cond) pass++; else { fail++; console.log(`FAIL ${name} ${extra}`); } };
@@ -140,8 +150,7 @@ eq('the id pattern matches every id in the frozen feed fixture and the live char
 // --- the real feed, frozen -------------------------------------------------------------
 // Counted in Python straight from the GeoJSON (2026-10-26): 1,952 features, 1,951
 // earthquakes (one landslide); haversine with R = 6371.0088.
-// ../test/ in the working tree, ./test/ in the published copy (which is flat).
-const fxFile = [here('../test/fixture.json'), here('./test/fixture.json')].find(existsSync);
+const fxFile = fixture('fixture.json');
 const fx = JSON.parse(readFileSync(fxFile, 'utf8'));
 const real = L.parseFeed(fx);
 const gen = fx.metadata.generated;
@@ -229,13 +238,12 @@ const hw = L.historyURLs({ at: null, r: 500, sort: 'big' });
 eq('world: no point, starts at M7', [qs(hw.list).latitude, qs(hw.list).maxradiuskm, qs(hw.list).minmagnitude, qs(hw.list).starttime], [undefined, undefined, '7', '1900-01-01']);
 eq('world: counts at 6, 7, 8', hw.counts.map((c) => qs(c.url).minmagnitude), ['6', '7', '8']);
 // The catalogue's query answer is the feed's own GeoJSON: parseFeed reads it unchanged.
-const fdsnFix = [here('../test/hist-fixture.json'), here('./test/hist-fixture.json')].find(existsSync);
-if (fdsnFix) {
-  const h = L.parseFeed(JSON.parse(readFileSync(fdsnFix, 'utf8')));
-  const big = L.sortEvents(h.events, 'big')[0];
-  eq('catalogue fixture: 200 parsed', h.events.length, 200);
-  ok('catalogue fixture: biggest near Palo Alto since 1900 is the 1906 M7.9', big.mag === 7.9 && new Date(big.time).getUTCFullYear() === 1906, JSON.stringify(big));
-} else ok('test/hist-fixture.json exists', false);
+const fdsnFix = fixture('hist-fixture.json');
+// fixture() exits if the file is in neither dir, so there is no absent branch to guard.
+const h = L.parseFeed(JSON.parse(readFileSync(fdsnFix, 'utf8')));
+const big = L.sortEvents(h.events, 'big')[0];
+eq('catalogue fixture: 200 parsed', h.events.length, 200);
+ok('catalogue fixture: biggest near Palo Alto since 1900 is the 1906 M7.9', big.mag === 7.9 && new Date(big.time).getUTCFullYear() === 1906, JSON.stringify(big));
 
 // --- a row's clock names its zone ----------------------------------------------------------
 // The reader's clock, said so: a Tokyo quake read from California is a California time.
@@ -302,7 +310,7 @@ eq('eight places by default', L.matchPlaces(Array.from({ length: 12 }, (_, i) =>
 // --- felt here? ---------------------------------------------------------------------------
 // test/dyfi-fixture.json is USGS's own data, not this module's: the AWW2014 curves DYFI
 // plotted for three events, and 1,777 observed 10 km cells from 90 events.
-const DY = JSON.parse(readFileSync(here('../test/dyfi-fixture.json'), 'utf8'));
+const DY = JSON.parse(readFileSync(fixture('dyfi-fixture.json'), 'utf8'));
 for (const c of DY.curves) {
   const worst = Math.max(...c.pts.map(([d, y]) => Math.abs(L.intensity(L.IPE[c.model], c.mag, c.depth, d) - y)));
   ok(`${c.model} curve of M${c.mag} ${c.id} matches USGS`, worst <= (c.model === 'west' ? 0.1 : 0.6), `worst ${worst.toFixed(3)}`);
@@ -336,8 +344,8 @@ eq('every label has words', Object.keys(L.FELT_WORDS).sort(), ['likely', 'maybe'
 
 // --- aftershock forecast (test/oaf-*.json: USGS's real product for the Panama M7.7, issued
 // 2026-10-26; the numbers below were read off that file in Python, not by this module) ---
-const FC = JSON.parse(readFileSync(here('../test/oaf-forecast.json'), 'utf8'));
-const DET = JSON.parse(readFileSync(here('../test/oaf-detail.json'), 'utf8'));
+const FC = JSON.parse(readFileSync(fixture('oaf-forecast.json'), 'utf8'));
+const DET = JSON.parse(readFileSync(fixture('oaf-detail.json'), 'utf8'));
 eq('forecast URL from the detail', L.forecastURL(DET), 'https://earthquake.usgs.gov/product/oaf/us6000u18k/us/1793030666272/forecast.json');
 eq('no oaf product, no URL', L.forecastURL({ properties: { products: { shakemap: [{}] } } }), null);
 eq('no detail, no URL', L.forecastURL(null), null);
@@ -371,7 +379,7 @@ const noBig = { ...FC, forecast: FC.forecast.map(({ aboveMainshockMag, ...w }) =
 eq('a window with no above-mainshock line has no bigger', L.aftershockOutlook(noBig, Date.UTC(2026, 9, 30, 12)).bigger, null);
 eq('pct at its edges', [0.01, 0.99].map(L.pct), ['1%', '99%']);
 eq('pct', ['0', '0.0004', '0.0099', '0.0479', '0.3919', '0.995', '1'].map((p) => L.pct(Number(p))), ['0%', '<1%', '<1%', '5%', '39%', '>99%', '>99%']);
-const oafIds = L.parseFeed(JSON.parse(readFileSync(here('../test/fixture.json'), 'utf8'))).events.filter((e) => e.oaf).map((e) => e.id).sort();
+const oafIds = L.parseFeed(JSON.parse(readFileSync(fixture('fixture.json'), 'utf8'))).events.filter((e) => e.oaf).map((e) => e.id).sort();
 eq('the fixture flags the 12 quakes USGS forecast for', oafIds.length, 12);
 ok('the Panama M7.7 is one of them', oafIds.includes('us6000u18k'));
 eq('a feed without types flags none', L.parseFeed(fake).events.filter((e) => e.oaf).length, 0);
