@@ -4,7 +4,7 @@ import {
   band, dotR, fmtMag, ago, whenLabel, kmLabel, latLonLabel, matchPlaces, placeLabel, placeByLabel, P,
   encodeState, decodeState, HISTORY, HIST_LIMIT, HIST_MAGS, historyURLs, feltHere, FELT_WORDS,
   DETAIL, forecastURL, aftershockOutlook, pct, ringPoints, mapView, dotScale, WORLD_VIEW,
-  nearestPlace, coarse, refreshDue, pinAt, SORT_WORD, zoneAt, thereLabel,
+  nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel,
 } from './quake-logic.js';
 
 const FEED = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_month.geojson';
@@ -99,7 +99,10 @@ function drawMap() {
   if (pm) for (const dx of [0, -360, 360]) el('circle', { class: 'pin', cx: (pm.cx + dx).toFixed(2), cy: pm.cy.toFixed(2), r: pm.r.toFixed(3), ...(dx ? {} : { 'data-id': pinned.id }) }, svg);
   $('pinNote').hidden = !pinned && !pinGone;
   $('pinCopy').hidden = !pinned; // nothing to share when the mark could not be found
-  if (pinned) $('pinText').textContent = `Marked: M${fmtMag(pinned.mag)} · ${pinned.place}`;
+  if (pinned) {
+    const a = document.createElement('a'); a.href = pinned.url; a.rel = 'noopener'; a.textContent = pinned.place;
+    $('pinText').replaceChildren(`Marked: M${fmtMag(pinned.mag)} · `, a, ` · ${ago(pinned.time, Date.now())}`);
+  }
   else if (pinGone) $('pinText').textContent = 'The quake this link marked is not in this view — it may be older than the period, or outside it.';
   for (const b of document.querySelectorAll('#list button.mag')) b.setAttribute('aria-pressed', String(b.dataset.id === pin));
   $('zoom').hidden = !at;
@@ -110,7 +113,11 @@ function drawMap() {
     const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
     const m = svg.getScreenCTM(); if (!m) return;
     const p = pt.matrixTransform(m.inverse());
-    const lat = Math.max(-89.9, Math.min(89.9, -p.y)), lon = ((p.x + 540) % 360) - 180;
+    // A finger on a dot means that quake: it is marked and named, and the circle is kept
+    // round it (tapPoint). Anywhere else, the circle goes where the finger went.
+    const hit = dotAt(list, p, k, 1 / m.a);
+    if (hit) { pin = hit.id; pinGone = false; }
+    const { lat, lon } = tapPoint(p, hit, state.r);
     setPoint({ lat, lon, label: latLonLabel(lat, lon) });
   });
   $('mapSvg').replaceChildren(svg);

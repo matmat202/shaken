@@ -237,6 +237,34 @@ export function pinAt(e, view, dotr = 0) {
   return { cx: x, cy: y, r: Math.max(w * PIN_SHARE, dotr * 1.6) };
 }
 
+// ---- which dot a tap landed on ------------------------------------------------------------
+// A dot's name lived only in its <title>, which no phone shows, and on the 325 px world map a
+// dot is a pixel or two across. A tap within TAP_PX screen pixels of a dot's edge (or on it)
+// names that quake; the closest edge wins, and the bigger quake on a tie. `upp` is map units
+// per screen pixel, `k` the dots' drawn scale, `p` the tap in map units. Copies a world
+// away count, as they are drawn.
+export const TAP_PX = 12;
+export function dotAt(list, p, k, upp, tolPx = TAP_PX) {
+  const tol = tolPx * upp;
+  let best = null, bd = Infinity;
+  for (const e of list) {
+    const dx = Math.min(...[0, -360, 360].map((s) => Math.abs(e.lon + s - p.x)));
+    const edge = Math.hypot(dx, -e.lat - p.y) - dotR(e.mag) * k;
+    if (edge > tol) continue;
+    if (edge < bd || (edge === bd && e.mag > best.mag)) { bd = edge; best = e; }
+  }
+  return best;
+}
+
+// Where a tap puts the circle: where the finger went, unless that leaves the tapped quake
+// outside a circle of `r` km -- then on the quake. 8 px off a dot on the world map is several
+// hundred km, and the circle at the finger zoomed to a view the marked quake was not in;
+// zoomed in, a finger is a few km, so a careful tap is not moved.
+export function tapPoint(p, hit, r) {
+  const lat = Math.max(-89.9, Math.min(89.9, -p.y)), lon = ((((p.x + 180) % 360) + 360) % 360) - 180;
+  return hit && km(lat, lon, hit.lat, hit.lon) > r ? { lat: hit.lat, lon: hit.lon } : { lat, lon };
+}
+
 export function fmtMag(m) { return m.toFixed(1); }
 
 // ---- staying live -----------------------------------------------------------------------

@@ -446,6 +446,38 @@ eq('dots at world scale, crowded or not', L.dotScale([-180, -85, 360, 160], Arra
   near('pin: zoomed, the ring shrinks with the view', L.pinAt(fiji, east).r, 40 / 36, 1e-9);
   near('pin: never smaller than its dot', L.pinAt(fiji, east, 2).r, 3.2, 1e-9); }
 
+// ---- a tap names the dot under it: phones show no <title> ----------------------------------
+// World map 325 px wide: upp = 320/325 deg per px, so 12 px is ~11.8 deg of reach.
+{ const upp = 320 / 325, at = (x, y) => ({ x, y });
+  const a = { id: 'a', lat: 0, lon: 0, mag: 3 }, b = { id: 'b', lat: 0, lon: 20, mag: 6 };
+  const fiji = { id: 'f', lat: -17.8, lon: -178.1, mag: 4 }, list = [a, b, fiji];
+  const id = (e) => e && e.id;
+  eq('tap: on a dot names it', id(L.dotAt(list, at(0, 0), 1, upp)), 'a');
+  eq('tap: 11 px off still names it', id(L.dotAt([a], at(L.dotR(3) + 11 * upp, 0), 1, upp)), 'a');
+  eq('tap: 13 px off names nothing', L.dotAt([a], at(L.dotR(3) + 13 * upp, 0), 1, upp), null);
+  eq('tap: reach is in screen px, not degrees (zoomed 10x)', L.dotAt([a], at(L.dotR(3) + 2, 0), 1, upp / 10), null);
+  eq('tap: the reach is measured from the edge of a big dot', id(L.dotAt([b], at(20 + L.dotR(6) * 3 + 10 * upp, 0), 3, upp)), 'b');
+  eq('tap: the closest edge wins over a bigger dot further off', id(L.dotAt(list, at(6, 0), 1, upp)), 'a');
+  eq('tap: up or down counts as much as sideways', L.dotAt([a], at(0, L.dotR(3) + 13 * upp), 1, upp), null);
+  eq('tap: across the antimeridian, the copy at +360', id(L.dotAt(list, at(181.9, 17.8), 1, upp)), 'f');
+  eq('tap: and the copy at -360', id(L.dotAt([{ id: 'w', lat: 10, lon: 179, mag: 3 }], at(-181, -10), 1, upp)), 'w');
+  const sm = { id: 's', lat: 0, lon: 0, mag: 4 }, lg = { id: 'l', lat: 0, lon: 0, mag: 5 }; // k=0: both edges 0
+  eq('tap: a tie goes to the bigger quake, listed second', id(L.dotAt([sm, lg], at(0, 0), 0, upp)), 'l');
+  eq('tap: a tie goes to the bigger quake, listed first', id(L.dotAt([lg, sm], at(0, 0), 0, upp)), 'l');
+  eq('tap: an empty map names nothing', L.dotAt([], at(0, 0), 1, upp), null);
+  eq('tap: the reach is 12 px', L.TAP_PX, 12); }
+
+// Where the circle goes: the finger, unless the tapped quake would fall outside it.
+{ const q = { lat: 8, lon: -82 }, r = 500;
+  eq('tap point: no dot, where the finger went', L.tapPoint({ x: -76, y: -8 }, null, r), { lat: 8, lon: -76 });
+  eq('tap point: a dot 660 km off, onto the quake', L.tapPoint({ x: -76, y: -8 }, q, r), { lat: 8, lon: -82 });
+  eq('tap point: a dot 440 km off stays at the finger', L.tapPoint({ x: -78, y: -8 }, q, r), { lat: 8, lon: -78 });
+  eq('tap point: a wider circle keeps the finger', L.tapPoint({ x: -76, y: -8 }, q, 1000), { lat: 8, lon: -76 });
+  eq('tap point: a copy east of 180 wraps', L.tapPoint({ x: 181.5, y: 17 }, null, r), { lat: -17, lon: -178.5 });
+  eq('tap point: a copy west of -180 wraps', L.tapPoint({ x: -181, y: -10 }, null, r), { lat: 10, lon: 179 });
+  eq('tap point: past the pole is held at 89.9', L.tapPoint({ x: 0, y: -95 }, null, r).lat, 89.9);
+  eq('tap point: past the south pole too', L.tapPoint({ x: 0, y: 95 }, null, r).lat, -89.9); }
+
 // --- the ring, the viewBox, the pin's edges, the refresh clock, the nearest town --------
 // Added 2026-11-19. mutwatch had 25 survivors here, 18 of them inside functions its
 // equivalence sweep never reaches: DOT_COVER, MIN_VIEW_W, NEAR_TOWN_KM, PIN_SHARE,
