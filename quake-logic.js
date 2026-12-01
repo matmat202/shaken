@@ -240,9 +240,11 @@ export function pinAt(e, view, dotr = 0) {
 // ---- which dot a tap landed on ------------------------------------------------------------
 // A dot's name lived only in its <title>, which no phone shows, and on the 325 px world map a
 // dot is a pixel or two across. A tap within TAP_PX screen pixels of a dot's edge (or on it)
-// names that quake; the closest edge wins, and the bigger quake on a tie. `upp` is map units
-// per screen pixel, `k` the dots' drawn scale, `p` the tap in map units. Copies a world
-// away count, as they are drawn.
+// names the BIGGEST quake in reach, the closer edge on a tie: on the live feed (2026-12-01) a
+// finger 5 px beside the week's M7.4 was nearest a one-pixel M2.5, which nobody aims at. The
+// tap zooms in, and zoomed a finger is a few km, so the small ones are picked on a second tap.
+// `upp` is map units per screen pixel, `k` the dots' drawn scale, `p` the tap in map units.
+// Copies a world away count, as they are drawn.
 export const TAP_PX = 12;
 export function dotAt(list, p, k, upp, tolPx = TAP_PX) {
   const tol = tolPx * upp;
@@ -251,7 +253,7 @@ export function dotAt(list, p, k, upp, tolPx = TAP_PX) {
     const dx = Math.min(...[0, -360, 360].map((s) => Math.abs(e.lon + s - p.x)));
     const edge = Math.hypot(dx, -e.lat - p.y) - dotR(e.mag) * k;
     if (edge > tol) continue;
-    if (edge < bd || (edge === bd && e.mag > best.mag)) { bd = edge; best = e; }
+    if (!best || e.mag > best.mag || (e.mag === best.mag && edge < bd)) { bd = edge; best = e; }
   }
   return best;
 }

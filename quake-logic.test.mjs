@@ -457,13 +457,14 @@ eq('dots at world scale, crowded or not', L.dotScale([-180, -85, 360, 160], Arra
   eq('tap: 13 px off names nothing', L.dotAt([a], at(L.dotR(3) + 13 * upp, 0), 1, upp), null);
   eq('tap: reach is in screen px, not degrees (zoomed 10x)', L.dotAt([a], at(L.dotR(3) + 2, 0), 1, upp / 10), null);
   eq('tap: the reach is measured from the edge of a big dot', id(L.dotAt([b], at(20 + L.dotR(6) * 3 + 10 * upp, 0), 3, upp)), 'b');
-  eq('tap: the closest edge wins over a bigger dot further off', id(L.dotAt(list, at(6, 0), 1, upp)), 'a');
+  eq('tap: the bigger quake in reach wins over a closer small one', id(L.dotAt(list, at(6, 0), 1, upp)), 'b');
+  eq('tap: a bigger quake out of reach does not', id(L.dotAt(list, at(-6, 0), 1, upp)), 'a');
   eq('tap: up or down counts as much as sideways', L.dotAt([a], at(0, L.dotR(3) + 13 * upp), 1, upp), null);
   eq('tap: across the antimeridian, the copy at +360', id(L.dotAt(list, at(181.9, 17.8), 1, upp)), 'f');
   eq('tap: and the copy at -360', id(L.dotAt([{ id: 'w', lat: 10, lon: 179, mag: 3 }], at(-181, -10), 1, upp)), 'w');
-  const sm = { id: 's', lat: 0, lon: 0, mag: 4 }, lg = { id: 'l', lat: 0, lon: 0, mag: 5 }; // k=0: both edges 0
-  eq('tap: a tie goes to the bigger quake, listed second', id(L.dotAt([sm, lg], at(0, 0), 0, upp)), 'l');
-  eq('tap: a tie goes to the bigger quake, listed first', id(L.dotAt([lg, sm], at(0, 0), 0, upp)), 'l');
+  const near1 = { id: 'n', lat: 0, lon: 1, mag: 4 }, far1 = { id: 'f', lat: 0, lon: 5, mag: 4 }; // same size
+  eq('tap: equal sizes, the closer edge wins, listed second', id(L.dotAt([far1, near1], at(0, 0), 1, upp)), 'n');
+  eq('tap: equal sizes, the closer edge wins, listed first', id(L.dotAt([near1, far1], at(0, 0), 1, upp)), 'n');
   eq('tap: an empty map names nothing', L.dotAt([], at(0, 0), 1, upp), null);
   eq('tap: the reach is 12 px', L.TAP_PX, 12); }
 
