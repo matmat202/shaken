@@ -237,6 +237,38 @@ eq('latest first asks by time', qs(L.historyURLs({ at: { lat: 1, lon: 2 }, r: 10
 const hw = L.historyURLs({ at: null, r: 500, sort: 'big' });
 eq('world: no point, starts at M7', [qs(hw.list).latitude, qs(hw.list).maxradiuskm, qs(hw.list).minmagnitude, qs(hw.list).starttime], [undefined, undefined, '7', '1900-01-01']);
 eq('world: counts at 6, 7, 8', hw.counts.map((c) => qs(c.url).minmagnitude), ['6', '7', '8']);
+// The fast list: a count that names a floor holding 200 to 1,500 quakes swaps the slow
+// orderby=magnitude list for every quake from that floor up, by time.
+eq('near: M4 counted for the plan only', hn.plan.map((c) => [new URL(c.url).pathname, qs(c.url).minmagnitude, qs(c.url).maxradiuskm]), [['/fdsnws/event/1/count', '4', '250']]);
+eq('world: no plan counts', hw.plan, []);
+{
+  const F = (counts, list = hn.list) => { const f = L.fastListURL(list, counts); return f && qs(f); };
+  const pa = F({ 2.5: 67416, 4: 3336, 5: 503, 6: 82 });
+  eq('fast: Palo Alto 500 km asks M5+ by time, no limit, same place', pa && [pa.minmagnitude, pa.orderby, pa.limit, pa.latitude, pa.longitude, pa.maxradiuskm, pa.starttime, pa.eventtype, pa.format],
+    ['5', 'time', undefined, '37.44', '-122.14', '250', '1900-01-01', 'earthquake', 'geojson']);
+  eq('fast: the smallest floor that holds 200 wins', F({ 4: 1400, 5: 900, 6: 250 }).minmagnitude, '6');
+  eq('fast: exactly 200 is enough', F({ 5: 200 }).minmagnitude, '5');
+  eq('fast: 199 above M5 is not', F({ 5: 199 }), null);
+  eq('fast: exactly FAST_MAX is fetched whole', F({ 4: L.FAST_MAX }).minmagnitude, '4');
+  eq('fast: one past FAST_MAX is not', F({ 4: L.FAST_MAX + 1 }), null);
+  eq('fast: few in all at the list floor: fetch them all', F({ 2.5: 18, 4: 1, 5: 0 }).minmagnitude, '2.5');
+  eq('fast: Palo Alto 100 km needs the M4 count', [F({ 2.5: 6078, 5: 40, 6: 9 }), F({ 2.5: 6078, 4: 272, 5: 40, 6: 9 }).minmagnitude], [null, '4']);
+  eq('fast: nothing known yet', F({}), null);
+  eq('fast: latest first is already fast', F({ 5: 503 }, L.historyURLs({ at: { lat: 1, lon: 2 }, r: 100, sort: 'new' }).list), null);
+  eq('fast: world, floor M7, ignores the M6 count below it', F({ 6: 300, 7: 1621, 8: 95 }, hw.list), null);
+  eq('fast: world with few M7s fetches them all', F({ 7: 150 }, hw.list).minmagnitude, '7');
+  // Exact against the catalogue's own answer: the 200 biggest from the M5+-by-time list
+  // (test/hist-fast-5.json, fetched 2026-12-02) are the slow list's 200 (hist-fixture.json,
+  // 2026-10-27) above their last magnitude; only ties at 5.5 may be chosen differently.
+  const slow = L.parseFeed(JSON.parse(readFileSync(fixture('hist-fixture.json'), 'utf8'))).events;
+  const fast = L.biggest(L.parseFeed(JSON.parse(readFileSync(fixture('hist-fast-5.json'), 'utf8'))).events);
+  const cut = Math.min(...slow.map((e) => e.mag)), above = (l) => l.filter((e) => e.mag > cut).map((e) => e.id).sort();
+  eq('fast fixture: 200 kept, cut at M5.5', [fast.length, fast[199].mag, cut], [200, 5.5, 5.5]);
+  ok('fast fixture: same 181 quakes above M5.5 as the catalogue\'s own biggest-first', above(slow).length === 181 && above(fast).join() === above(slow).join(), [above(slow).length, above(fast).length]);
+  eq('fast fixture: biggest first, the 1906 M7.9 at the top', [fast[0].mag, new Date(fast[0].time).getUTCFullYear()], [7.9, 1906]);
+  ok('biggest: size, then newest among equals', fast.every((e, i) => !i || fast[i - 1].mag > e.mag || (fast[i - 1].mag === e.mag && fast[i - 1].time >= e.time)));
+  eq('biggest: takes n', L.biggest([{ mag: 3, time: 1 }, { mag: 5, time: 1 }, { mag: 5, time: 2 }, { mag: 4, time: 9 }], 3).map((e) => [e.mag, e.time]), [[5, 2], [5, 1], [4, 9]]);
+}
 // The catalogue's query answer is the feed's own GeoJSON: parseFeed reads it unchanged.
 const fdsnFix = fixture('hist-fixture.json');
 // fixture() exits if the file is in neither dir, so there is no absent branch to guard.

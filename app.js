@@ -2,7 +2,7 @@
 import {
   PERIODS, RADII, DEFAULT_KM, parseFeed, inPeriod, sortEvents, nearEvents, nearest, summary,
   band, dotR, fmtMag, ago, whenLabel, kmLabel, latLonLabel, matchPlaces, placeLabel, placeByLabel, P,
-  encodeState, decodeState, HISTORY, HIST_LIMIT, HIST_MAGS, historyURLs, feltHere, FELT_WORDS,
+  encodeState, decodeState, HISTORY, HIST_LIMIT, HIST_MAGS, historyURLs, fastListURL, biggest, feltHere, FELT_WORDS,
   DETAIL, forecastURL, aftershockOutlook, pct, ringPoints, mapView, dotScale, WORLD_VIEW,
   nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel,
 } from './quake-logic.js';
@@ -159,20 +159,41 @@ function drawHistStats() {
 
 // One list call and three counts, in parallel; the counts can take seconds (Palo Alto's
 // 67,347 M2.5+ took 8 s), so the list draws first and each count fills in as it lands.
+// The list by magnitude is the catalogue's slow path (10-20 s near Palo Alto), so as soon as
+// a count names a floor small enough to fetch whole, a second list by time races it and
+// whichever answers first is drawn (quake-logic.js fastListURL).
 function loadHistory() {
   const at = here(), u = historyURLs({ at, r: state.r, sort: state.sort });
   if (HIST.key === u.list && HIST.status !== 'error') return;
-  const mine = HIST = { key: u.list, status: 'loading', events: [], counts: [] };
-  const get = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
-  get(u.list).then((doc) => {
-    if (HIST !== mine) return;
-    mine.events = parseFeed(doc).events; mine.status = 'ok';
-    if (ever()) { drawStats(); drawMap(); drawList(); }
-  }).catch(() => { if (HIST === mine) { mine.status = 'error'; if (ever()) { drawStats(); drawList(); } } });
+  const mine = HIST = { key: u.list, status: 'loading', events: [], counts: [], fastAsked: false, by: null };
+  const known = {}, asks = new Set();
+  const get = (url, ctl) => fetch(url, ctl && { signal: ctl.signal }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  const list = (url, pick) => {
+    const ctl = new AbortController(); asks.add(ctl);
+    get(url, ctl).then((doc) => {
+      if (HIST !== mine || mine.status === 'ok') return;
+      mine.events = pick(parseFeed(doc).events); mine.status = 'ok'; mine.by = pick === same ? 'magnitude' : 'time';
+      for (const c of asks) if (c !== ctl) c.abort();
+      if (ever()) { drawStats(); drawMap(); drawList(); }
+    }).catch(() => {
+      asks.delete(ctl);
+      if (HIST === mine && mine.status === 'loading' && !asks.size) { mine.status = 'error'; if (ever()) { drawStats(); drawList(); } }
+    });
+  };
+  const same = (events) => events;
+  list(u.list, same);
+  const counted = (min, n) => {
+    known[min] = n;
+    const f = mine.status !== 'ok' && !mine.fastAsked && fastListURL(u.list, known);
+    if (f) { mine.fastAsked = true; list(f, biggest); }
+  };
   u.counts.forEach((c, i) => get(c.url).then((j) => {
     if (HIST !== mine || typeof j.count !== 'number') return;
-    mine.counts[i] = j.count;
+    mine.counts[i] = j.count; counted(c.min, j.count);
     if (ever()) { drawStats(); if (i === 0 && mine.status === 'ok') drawList(); } // the list's note quotes the total
+  }).catch(() => {}));
+  u.plan.forEach((c) => get(c.url).then((j) => {
+    if (HIST === mine && typeof j.count === 'number') counted(c.min, j.count);
   }).catch(() => {}));
 }
 

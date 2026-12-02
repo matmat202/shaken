@@ -45,8 +45,40 @@ export function historyURLs({ at, r, sort }) {
     const q = new URLSearchParams(base); q.set('minmagnitude', String(m));
     return { min: m, url: `${FDSN}count?${q}` };
   });
-  return { list: `${FDSN}query?${list}`, counts };
+  const plan = (at ? HIST_PLAN_MAGS : []).map((m) => {
+    const q = new URLSearchParams(base); q.set('minmagnitude', String(m));
+    return { min: m, url: `${FDSN}count?${q}` };
+  });
+  return { list: `${FDSN}query?${list}`, counts, plan };
 }
+
+// The catalogue's orderby=magnitude is its slow path: measured 2026-12-02 on uncached points
+// near Palo Alto at 500 km, 10-20 s whatever the floor (11 s for M6+, which is 83 quakes),
+// while orderby=time gave the same set in 0.5-2 s. So once the counts say some floor m holds
+// at least HIST_LIMIT quakes (and few enough to download whole), the page asks for every
+// quake from m up by time and takes the biggest itself. That is exact: every quake above m
+// is in the answer. Only ties AT the 200th magnitude can differ, and the catalogue orders
+// those arbitrarily anyway (mixed old-first and new-first within one magnitude, measured).
+// M4 is counted only for this plan: near Palo Alto within 100 km, M2.5 is 6,078 and M5 is 40,
+// but M4 is 272. ~800 bytes a quake, so FAST_MAX is ~1.2 MB.
+export const HIST_PLAN_MAGS = [4];
+export const FAST_MAX = 1500;
+export function fastListURL(listURL, counts) { // counts: { [minMagnitude]: count }
+  const u = new URL(listURL), q = u.searchParams;
+  if (q.get('orderby') !== 'magnitude') return null;
+  const floor = Number(q.get('minmagnitude')), limit = Number(q.get('limit'));
+  let best = null;
+  for (const [k, n] of Object.entries(counts)) {
+    const m = Number(k);
+    if (typeof n !== 'number' || m < floor || n > FAST_MAX) continue;
+    if (n < limit && m !== floor) continue; // too few above m: the 200 biggest reach below it
+    if (!best || n < best.n) best = { m, n };
+  }
+  if (!best) return null;
+  q.set('minmagnitude', String(best.m)); q.set('orderby', 'time'); q.delete('limit');
+  return u.toString();
+}
+export const biggest = (events, n = HIST_LIMIT) => sortEvents(events, 'big').slice(0, n);
 
 export function parseFeed(doc) {
   const events = [];
