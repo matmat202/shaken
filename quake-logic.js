@@ -432,6 +432,18 @@ export function placeByLabel(places, label) {
   return places.find((p) => fold(placeLabel(p)) === f) || null;
 }
 
+// A ?near= the page did not write itself: a hand-typed shaken/?near=Tokyo, or a label that
+// names the region the page leaves out ("Tokyo, Tokyo, Japan"). The page's own labels match
+// whole; otherwise the box's top suggestion stands in, but only when its NAME is the whole
+// first part, so ?near=Paris is Paris, France (the most populous) and ?near=Tok stays a
+// question for the suggestions. The box shows the full label, so the pick is never silent.
+export function placeFromLink(places, label) {
+  const exact = placeByLabel(places, label);
+  if (exact) return exact;
+  const top = matchPlaces(places, label, 1)[0];
+  return top && fold(top[P.NAME]) === fold(String(label).split(',')[0]) ? top : null;
+}
+
 // The browser's own position is the user's home to within metres. A shared link names the
 // nearest town of 15,000+ instead, if one is within NEAR_TOWN_KM; otherwise it carries the
 // point rounded to 0.1° (~11 km), which no 100 km+ circle can tell from the real one.

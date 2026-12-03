@@ -1,7 +1,7 @@
 // Shaken: the page. Logic lives in quake-logic.js; this file only reads and draws.
 import {
   PERIODS, RADII, DEFAULT_KM, parseFeed, inPeriod, sortEvents, nearEvents, nearest, summary,
-  band, dotR, fmtMag, ago, whenLabel, kmLabel, latLonLabel, matchPlaces, placeLabel, placeByLabel, P,
+  band, dotR, fmtMag, ago, whenLabel, kmLabel, latLonLabel, matchPlaces, placeLabel, placeFromLink, P,
   encodeState, decodeState, HISTORY, HIST_LIMIT, HIST_MAGS, historyURLs, fastListURL, biggest, feltHere, FELT_WORDS,
   DETAIL, forecastURL, aftershockOutlook, pct, ringPoints, mapView, dotScale, WORLD_VIEW,
   nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel,
@@ -521,9 +521,9 @@ async function main() {
       $('near').value = want.near;
       try {
         await loadPlaces();
-        const p = placeByLabel(PLACES, want.near);
+        const p = placeFromLink(PLACES, want.near);
         if (p) { pick(p); return; }
-        drawAll(); onNearInput(); // an unknown town opens its suggestions instead
+        drawAll(); onNearInput(); // a fragment or an unknown town opens its suggestions instead
         return;
       } catch { /* the box says why when it is next used */ }
     }

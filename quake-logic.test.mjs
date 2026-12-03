@@ -112,6 +112,14 @@ eq('coarse keeps a tenth', L.coarse({ lat: -33.8688, lon: 151.2093 }), { lat: -3
 eq('limit', L.matchPlaces(pl, 's', 2).length, 2);
 eq('by label', L.placeByLabel(pl, 'springfield, illinois, united states'), pl[1]);
 eq('unknown label', L.placeByLabel(pl, 'Atlantis'), null);
+// A link the page did not write: its own label first, else the top suggestion whose NAME is the whole query.
+eq('link: the page\'s own label', L.placeFromLink(pl, 'Springfield, Illinois, United States'), pl[1]);
+eq('link: a bare name is the biggest of that name', L.placeFromLink(pl, 'springfield'), pl[0]);
+eq('link: a bare name ranks whole above prefix', L.placeFromLink(pl, 'Spring'), pl[4]);
+eq('link: a region narrows it', L.placeFromLink(pl, 'Springfield, Illinois'), pl[1]);
+eq('link: a fragment is not a town', L.placeFromLink(pl, 'springf'), null);
+eq('link: a name that narrows to nothing', L.placeFromLink(pl, 'Springfield, Texas'), null);
+eq('link: unknown', [L.placeFromLink(pl, 'Atlantis'), L.placeFromLink(pl, '')], [null, null]);
 
 // --- URL state -------------------------------------------------------------------------
 eq('defaults encode to nothing', L.encodeState({ period: 'week', r: 500, sort: 'big' }), '');
@@ -179,6 +187,12 @@ if (existsSync(placesFile)) {
   eq('shipped: the biggest Springfield first', L.placeLabel(L.matchPlaces(P, 'springfield')[0]), 'Springfield, Missouri, United States');
   eq('shipped: a phone in Santa Cruz is near Santa Cruz', L.placeLabel(L.nearestPlace(P, 36.9741, -122.0308).place), 'Santa Cruz, California, United States');
   eq('shipped: tokyo', L.placeLabel(L.matchPlaces(P, 'tokyo')[0]), 'Tokyo, Japan');
+  eq('shipped: links that name a town loosely', ['Tokyo', 'Tokyo, Tokyo, Japan', 'Paris', 'san francisco', 'Mexico City'].map((q) => L.placeLabel(L.placeFromLink(P, q))),
+    ['Tokyo, Japan', 'Tokyo, Japan', 'Paris, Île-de-France, France', 'San Francisco, California, United States', 'Mexico City, Mexico']);
+  eq('shipped: a link fragment resolves to nothing', L.placeFromLink(P, 'Tok'), null);
+  // 132 shipped labels (the '(near …)' ones among them) are not found by matchPlaces at all, measured 2026-12-03: the page's own link must still restore them.
+  const nearOnes = P.filter((p) => p[L.P.NEAR]).slice(0, 20);
+  ok('shipped: a (near …) town found by its own link', nearOnes.length === 20 && nearOnes.every((p) => L.placeFromLink(P, L.placeLabel(p)) === p), nearOnes.length);
   const lbl = 'Palo Alto, California, United States';
   eq('shipped: label round trip', L.placeLabel(L.placeByLabel(P, lbl)), lbl);
   // The layout app.js reads by name (P.LAT, P.LON): a changed index would put the dot elsewhere.
