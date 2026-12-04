@@ -84,6 +84,11 @@ eq('ago', [30e3, 10 * 60e3, 3 * H, 30 * H, 40 * H, 3 * D].map((t) => L.ago(now -
 eq('one day', L.ago(now - 36 * H, now), '2 days ago');
 eq('km labels', [L.kmLabel(3.24), L.kmLabel(60.7), L.kmLabel(1240.4)], ['3.2 km', '61 km', '1,240 km']);
 eq('lat/lon label', [L.latLonLabel(37.44, -122.14), L.latLonLabel(-33.87, 151.21)], ['37.44°N, 122.14°W', '33.87°S, 151.21°E']);
+// The hemisphere letters turn AT zero, and a point less than a degree out is still N or E.
+// Both cases above are more than a degree from both lines, so `lat >= 0` could become
+// `lat > 0` or `lat >= 1` and neither would notice (mutwatch 2026-12-04: four survivors).
+eq('lat/lon label: zero reads north and east', L.latLonLabel(0, 0), '0.00°N, 0.00°E');
+eq('lat/lon label: inside the first degree', [L.latLonLabel(0.5, 0.5), L.latLonLabel(-0.5, -0.5)], ['0.50°N, 0.50°E', '0.50°S, 0.50°W']);
 
 // --- places ----------------------------------------------------------------------------
 const pl = [
@@ -265,6 +270,20 @@ eq('world: no plan counts', hw.plan, []);
   eq('fast: 199 above M5 is not', F({ 5: 199 }), null);
   eq('fast: exactly FAST_MAX is fetched whole', F({ 4: L.FAST_MAX }).minmagnitude, '4');
   eq('fast: one past FAST_MAX is not', F({ 4: L.FAST_MAX + 1 }), null);
+  // Those two are pinned to L.FAST_MAX itself, so their expectation moves with it and they
+  // cannot see the constant change: 1500 -> 1501 survived both (mutwatch 2026-12-04). 1500 is
+  // ~1.2 MB of quakes at ~800 bytes each, which is the reason it is 1500 and not larger.
+  eq('fast: FAST_MAX is 1500 written out, not read back from itself', L.FAST_MAX, 1500);
+  eq('fast: 1501 above M4 is one too many to fetch whole', F({ 4: 1501 }), null);
+  // Two floors with the SAME count: the first wins, because `n < best.n` keeps the one already
+  // held. Every case above has distinct counts, so `<` could become `<=` -- which keeps the
+  // LAST of a tie -- unnoticed. Object.entries puts the array-index key '4' before the
+  // fractional '2.5' whatever the insertion order, so a tie of those two is swept both ways;
+  // a tie of '4.5' and '2.5' keeps the order they were written in.
+  eq('fast: a tie keeps the first floor, and \'4\' is entered before \'2.5\' either way',
+    [F({ 4: 300, 2.5: 300 }).minmagnitude, F({ 2.5: 300, 4: 300 }).minmagnitude], ['4', '4']);
+  eq('fast: a tie with no index key keeps the one entered first',
+    [F({ 4.5: 300, 2.5: 300 }).minmagnitude, F({ 2.5: 300, 4.5: 300 }).minmagnitude], ['4.5', '2.5']);
   eq('fast: few in all at the list floor: fetch them all', F({ 2.5: 18, 4: 1, 5: 0 }).minmagnitude, '2.5');
   eq('fast: Palo Alto 100 km needs the M4 count', [F({ 2.5: 6078, 5: 40, 6: 9 }), F({ 2.5: 6078, 4: 272, 5: 40, 6: 9 }).minmagnitude], [null, '4']);
   eq('fast: nothing known yet', F({}), null);
@@ -516,6 +535,13 @@ eq('dots at world scale, crowded or not', L.dotScale([-180, -85, 360, 160], Arra
   eq('tap: up or down counts as much as sideways', L.dotAt([a], at(0, L.dotR(3) + 13 * upp), 1, upp), null);
   eq('tap: across the antimeridian, the copy at +360', id(L.dotAt(list, at(181.9, 17.8), 1, upp)), 'f');
   eq('tap: and the copy at -360', id(L.dotAt([{ id: 'w', lat: 10, lon: 179, mag: 3 }], at(-181, -10), 1, upp)), 'w');
+  // The wrap is exactly 360. The two tests above hold with [0, -361, 360] and [0, -360, 361]
+  // as well -- a degree of slop still leaves the copy well inside 12 px of reach -- so both
+  // survived (mutwatch 2026-12-04). A tap 12.5 px PAST the reach is where the degree tells:
+  // it must name nothing, and a wrap one degree out pulls the copy back inside.
+  { const off = L.dotR(3) + 12.5 * upp;
+    eq('tap: just out of reach past +180 names nothing', L.dotAt([{ id: 'p', lat: 0, lon: -179, mag: 3 }], at(181 + off, 0), 1, upp), null);
+    eq('tap: just out of reach past -180 names nothing', L.dotAt([{ id: 'm', lat: 0, lon: 179, mag: 3 }], at(-181 - off, 0), 1, upp), null); }
   const near1 = { id: 'n', lat: 0, lon: 1, mag: 4 }, far1 = { id: 'f', lat: 0, lon: 5, mag: 4 }; // same size
   eq('tap: equal sizes, the closer edge wins, listed second', id(L.dotAt([far1, near1], at(0, 0), 1, upp)), 'n');
   eq('tap: equal sizes, the closer edge wins, listed first', id(L.dotAt([near1, far1], at(0, 0), 1, upp)), 'n');
