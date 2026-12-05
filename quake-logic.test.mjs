@@ -706,6 +706,32 @@ eq('dots at world scale, crowded or not', L.dotScale([-180, -85, 360, 160], Arra
     eq('between equal mainshocks the earlier heads the sequence', t.get('after').main.id, 'early6');
     eq('a quake at the very same instant is no aftershock', t.get('same'), undefined);
   }
+  {
+    // Both window guards are `>`, so the edge itself is INSIDE -- and on 2026-12-05 both
+    // survived mutation to `>=`, because no case landed exactly on either edge. 143 vs
+    // 144 days and 67 vs 78 km bracket the boundary; they do not sit on it. Hitting it
+    // needs float equality, so both cases below are built to be exact rather than near,
+    // and each states its own precondition as a check: if a platform's Math stops
+    // reproducing the equality, that check reds and says so, instead of leaving the
+    // boundary check quietly vacuous.
+    //
+    // Time: with the mainshock at t=0 the subtraction `e.time - m.time` IS the addend, so
+    // `gkDays(5) * D` compares exactly against the module's own `gkDays(m.mag) * DAY`.
+    const at = (id, mag, time, lon = 0) => ({ id, mag, time, lat: 0, lon });
+    const edgeT = L.sequences([at('m5t', 5, 0), at('edgeT', 3, L.gkDays(5) * D)]);
+    eq('precondition: the event sits exactly gkDays(5) days after the M5',
+       L.gkDays(5) * D - 0, L.gkDays(5) * D);
+    eq('a quake exactly at the end of the time window is still an aftershock',
+       edgeT.get('edgeT') && edgeT.get('edgeT').main.id, 'm5t');
+    // Distance: this longitude was found by bisection to make km() return the gkKm(5)
+    // double exactly. ~0.3597 deg at the equator is the 39.994 km window edge.
+    const EDGE_LON = 0.3596784578248694;
+    eq('precondition: EDGE_LON is EXACTLY gkKm(5) from the origin',
+       L.km(0, 0, 0, EDGE_LON) === L.gkKm(5), true);
+    const edgeD = L.sequences([at('m5d', 5, 0), at('edgeD', 3, D, EDGE_LON)]);
+    eq('a quake exactly on the window radius is still an aftershock',
+       edgeD.get('edgeD') && edgeD.get('edgeD').main.id, 'm5d');
+  }
   eq('seqLabel names the mainshock and the gap', L.seqLabel(s.get('big')), 'aftershock of the M7.0, 24 h after it');
   eq('seqLabel counts a sequence', L.seqLabel(s.get('main')), '3 aftershocks of M2.5+ so far');
   eq('seqLabel says one aftershock, not ones', L.seqLabel(s.get('m5')).startsWith('1 aftershock of'), true);
