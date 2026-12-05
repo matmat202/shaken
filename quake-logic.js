@@ -99,6 +99,45 @@ export function parseFeed(doc) {
   return { generated: (doc && doc.metadata && doc.metadata.generated) || null, events };
 }
 
+// Aftershocks: the Gardner & Knopoff (1974) windows, the declustering rule USGS and most
+// catalogues still start from. A quake falls in a mainshock's sequence when it comes
+// after it, within gkKm(M) of it and within gkDays(M) days. Only M5+ quakes are treated
+// as mainshocks: a sequence named after an M3.1 tells a reader nothing.
+export const MAIN_MIN = 5;
+export const gkKm = (m) => 10 ** (0.1238 * m + 0.983);
+export const gkDays = (m) => (m >= 6.5 ? 10 ** (0.032 * m + 2.7389) : 10 ** (0.5409 * m - 0.547));
+// -> Map(id -> { main, n }) where `main` is the biggest earlier quake whose window holds
+// the event (so an M5.4 in an M7.4's sequence names the 7.4, not the M6.0 aftershock
+// beside it) and `n` counts, on each mainshock's own id, the aftershocks it has here.
+export function sequences(events) {
+  const mains = events.filter((e) => e.mag >= MAIN_MIN).sort((a, b) => b.mag - a.mag || a.time - b.time);
+  const out = new Map(), count = new Map();
+  for (const e of events) {
+    for (const m of mains) {
+      if (m.mag <= e.mag) break;
+      if (e.time <= m.time || e.time - m.time > gkDays(m.mag) * DAY) continue;
+      if (km(m.lat, m.lon, e.lat, e.lon) > gkKm(m.mag)) continue;
+      out.set(e.id, { main: m, time: e.time });
+      count.set(m.id, (count.get(m.id) || 0) + 1);
+      break;
+    }
+  }
+  for (const [id, n] of count) out.set(id, { ...(out.get(id) || {}), n });
+  return out;
+}
+
+// The words a list row carries for its sequence: '' for a quake in none.
+export function seqLabel(info) {
+  if (!info) return '';
+  const bits = [];
+  if (info.main) {
+    const gap = ago(info.main.time, info.time);
+    bits.push(`aftershock of the M${fmtMag(info.main.mag)}, ${gap === 'just now' ? 'a minute' : gap.replace(/ ago$/, '')} after it`);
+  }
+  if (info.n) bits.push(`${info.n.toLocaleString('en-US')} aftershock${info.n === 1 ? '' : 's'} of M2.5+ so far`);
+  return bits.join(' · ');
+}
+
 export function inPeriod(events, now, period) {
   const from = now - (PERIODS[period] || PERIODS[DEFAULT_PERIOD]) * DAY;
   return events.filter((e) => e.time >= from && e.time <= now);

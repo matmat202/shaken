@@ -668,5 +668,56 @@ eq('dots at world scale, crowded or not', L.dotScale([-180, -85, 360, 160], Arra
   }
 }
 
+// --- aftershock sequences (Gardner & Knopoff windows) ----------------------------------
+{
+  near('gkKm(7.4) is 79 km', L.gkKm(7.4), 79.27, 0.01);
+  near('gkDays(7.4) is 946 days', L.gkDays(7.4), 945.58, 0.01);
+  near('gkKm(5) is 40 km', L.gkKm(5), 39.99, 0.01);
+  near('gkDays(5) is 144 days', L.gkDays(5), 143.7, 0.1);
+  near('gkDays(6.5) takes the big-quake branch', L.gkDays(6.5), 885.0, 0.5);
+  near('gkDays(6.49) takes the small-quake branch', L.gkDays(6.49), 919.1, 0.5);
+  eq('MAIN_MIN is 5 written out', L.MAIN_MIN, 5);
+  const E = (id, mag, days, lon, lat = 0) => ({ id, mag, time: Date.UTC(2026, 0, 1) + days * D, lat, lon });
+  // 1 degree of longitude on the equator is 111.19 km; gkKm(7) is 70.7 km.
+  const s = L.sequences([
+    E('main', 7.0, 0, 0), E('big', 6.0, 1, 0.5), E('mid', 5.5, 2, 0.5),
+    E('in', 4.0, 3, 0.6), E('out', 4.0, 3, -0.7), E('fore', 4.0, -1, 0.1), E('twin', 7.0, 4, 0.1),
+    E('m48', 4.8, 0, 20), E('by48', 3.0, 1, 20.01),
+    E('m5', 5.0, 0, 40), E('d143', 3.0, 143, 40.01), E('d144', 3.0, 144, 40.02),
+  ]);
+  const main = (id) => (s.get(id) && s.get(id).main ? s.get(id).main.id : null);
+  eq('an M6 a day after an M7, 56 km off, is its aftershock', main('big'), 'main');
+  eq('an M5.5 inside both an M7 and its M6 aftershock names the M7', main('mid'), 'main');
+  eq('67 km from an M7 is inside its 70.7 km window', main('in'), 'main');
+  eq('78 km from an M7 is outside its window', main('out'), null);
+  eq('a quake before the M7 is not its aftershock', main('fore'), null);
+  eq('an equal M7 after it is not its aftershock', main('twin'), null);
+  eq('an M4.8 is too small to head a sequence', main('by48'), null);
+  eq('an M5.0 is in no sequence itself', main('m5'), null);
+  eq('143 days after an M5 is inside its 143.7-day window', main('d143'), 'm5');
+  eq('144 days after an M5 is outside it', main('d144'), null);
+  eq('the M7 counts its 3 aftershocks', s.get('main').n, 3);
+  eq('the M6 counts none, its neighbours went to the M7', s.get('big').n, undefined);
+  eq('the M5 counts its 1', s.get('m5').n, 1);
+  eq('a quake in no sequence has no entry', s.has('out'), false);
+  {
+    // two equal M6s, the LATER one listed first: the aftershock goes to the earlier one
+    const t = L.sequences([E('late6', 6.0, 1, 0.1), E('early6', 6.0, 0, 0), E('after', 4.0, 2, 0.05), E('same', 4.0, 0, 0.01)]);
+    eq('between equal mainshocks the earlier heads the sequence', t.get('after').main.id, 'early6');
+    eq('a quake at the very same instant is no aftershock', t.get('same'), undefined);
+  }
+  eq('seqLabel names the mainshock and the gap', L.seqLabel(s.get('big')), 'aftershock of the M7.0, 24 h after it');
+  eq('seqLabel counts a sequence', L.seqLabel(s.get('main')), '3 aftershocks of M2.5+ so far');
+  eq('seqLabel says one aftershock, not ones', L.seqLabel(s.get('m5')).startsWith('1 aftershock of'), true);
+  eq('seqLabel is empty off any sequence', L.seqLabel(s.get('out')), '');
+  eq('seqLabel within 90 s says a minute', L.seqLabel({ main: { mag: 6.1, time: 0 }, time: 60e3 }), 'aftershock of the M6.1, a minute after it');
+  eq('seqLabel carries both halves', L.seqLabel({ main: { mag: 7.4, time: 0 }, time: 5 * D, n: 1200 }), 'aftershock of the M7.4, 5 days after it · 1,200 aftershocks of M2.5+ so far');
+  // the frozen real feed: counts computed separately in Python (test/seq_check.py)
+  const real = L.sequences(L.parseFeed(JSON.parse(readFileSync(fixture('fixture.json'), 'utf8'))).events);
+  const after = [...real.values()].filter((v) => v.main).length;
+  eq('fixture: 349 aftershocks of an M5+ quake', after, 349);
+  eq('fixture: biggest sequence has 91', Math.max(...[...real.values()].map((v) => v.n || 0)), 91);
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

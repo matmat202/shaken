@@ -4,7 +4,7 @@ import {
   band, dotR, fmtMag, ago, whenLabel, kmLabel, latLonLabel, matchPlaces, placeLabel, placeFromLink, P,
   encodeState, decodeState, HISTORY, HIST_LIMIT, HIST_MAGS, historyURLs, fastListURL, biggest, feltHere, FELT_WORDS,
   DETAIL, forecastURL, aftershockOutlook, pct, ringPoints, mapView, dotScale, WORLD_VIEW,
-  nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel,
+  nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel, sequences, seqLabel,
 } from './quake-logic.js';
 
 const FEED = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_month.geojson';
@@ -26,7 +26,7 @@ let pin = null;
 // instead of opening a page that quietly ignores half the link.
 let pinGone = false;
 let copyTimer = null;
-let FEEDDOC = null, ALL = [], WORLD = null, PLACES = null, ZONES = null, placesP = null;
+let FEEDDOC = null, ALL = [], SEQ = new Map(), WORLD = null, PLACES = null, ZONES = null, placesP = null;
 // Since 1900 is asked of the catalogue per place, radius and sort: {key, status, events, counts}.
 let HIST = { key: null, status: 'idle', events: [], counts: [] };
 
@@ -232,6 +232,9 @@ function row(e) {
     s.className = `felt ${f}`; s.textContent = ` · ${FELT_WORDS[f]}`; meta.append(s);
   }
   t.append(meta);
+  // Sequences are found in the month feed, so a Since-1900 row older than it carries none.
+  const sq = seqLabel(SEQ.get(e.id));
+  if (sq) { const q = document.createElement('div'); q.className = 'seq'; q.textContent = sq; t.append(q); }
   if (e.oaf) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'aft';
     b.textContent = 'Aftershock forecast'; b.setAttribute('aria-expanded', 'false');
@@ -500,7 +503,7 @@ async function tick() {
   try {
     const doc = await fetchFeed();
     fetchedAt = Date.now();
-    FEEDDOC = doc; ALL = doc.events;
+    FEEDDOC = doc; ALL = doc.events; SEQ = sequences(ALL);
     if (opened) { const go = opened; opened = null; await go(); } else { pending = true; redrawIfIdle(); }
     stamp();
   } catch { /* the copy on screen stays, and says how old it is */ } finally { refreshing = false; }
@@ -533,7 +536,7 @@ async function main() {
   setInterval(tick, 60e3);
   document.addEventListener('visibilitychange', tick);
   try {
-    FEEDDOC = await fetchFeed(); ALL = FEEDDOC.events; fetchedAt = Date.now();
+    FEEDDOC = await fetchFeed(); ALL = FEEDDOC.events; SEQ = sequences(ALL); fetchedAt = Date.now();
   } catch {
     $('sMax').textContent = 'Could not reach the USGS feed.';
     $('sMaxSub').textContent = 'Trying again every minute.';
