@@ -135,6 +135,10 @@ export function sequences(events) {
   return out;
 }
 
+// The list with every aftershock left out: one row per sequence, its mainshock's row
+// carrying the count. A mainshock that is itself someone's aftershock goes too.
+export const mainsOnly = (list, seq) => list.filter((e) => !seq.get(e.id)?.main);
+
 // The words a list row carries for its sequence: '' for a quake in none.
 export function seqLabel(info) {
   if (!info) return '';
@@ -517,7 +521,7 @@ export const coarse = (at) => ({ lat: Math.round(at.lat * 10) / 10, lon: Math.ro
 // dropped rather than put in the address bar or matched against the feed.
 export const QID = /^[A-Za-z0-9_-]{1,40}$/;
 
-export function encodeState({ period, near, at, r, sort, q: pin }) {
+export function encodeState({ period, near, at, r, sort, q: pin, hideAft }) {
   const q = new URLSearchParams();
   if (period && period !== DEFAULT_PERIOD) q.set('p', period);
   if (near) q.set('near', near);
@@ -525,6 +529,7 @@ export function encodeState({ period, near, at, r, sort, q: pin }) {
   if ((near || at) && r && r !== DEFAULT_KM) q.set('r', String(r));
   if (sort && sort !== 'big' && (sort !== 'near' || near || at)) q.set('sort', sort);
   if (pin && QID.test(pin)) q.set('q', pin);
+  if (hideAft) q.set('aft', 'hide');
   const s = q.toString();
   return s ? `?${s}` : '';
 }
@@ -542,7 +547,7 @@ export function decodeState(search) {
   const r = RADII.includes(+q.get('r')) ? +q.get('r') : DEFAULT_KM;
   const sort = SORTS.includes(q.get('sort')) ? q.get('sort') : 'big';
   const pin = QID.test(q.get('q') || '') ? q.get('q') : null;
-  return { period, near, at, r, sort, q: pin };
+  return { period, near, at, r, sort, q: pin, hideAft: q.get('aft') === 'hide' };
 }
 
 // ---- aftershock forecast: USGS's 'oaf' product -------------------------------------------

@@ -4,7 +4,7 @@ import {
   band, dotR, fmtMag, ago, whenLabel, kmLabel, latLonLabel, matchPlaces, placeLabel, placeFromLink, P,
   encodeState, decodeState, HISTORY, HIST_LIMIT, HIST_MAGS, historyURLs, fastListURL, biggest, feltHere, FELT_WORDS,
   DETAIL, forecastURL, aftershockOutlook, pct, ringPoints, mapView, dotScale, WORLD_VIEW,
-  nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel, sequences, seqLabel,
+  nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel, sequences, seqLabel, mainsOnly,
 } from './quake-logic.js';
 
 const FEED = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_month.geojson';
@@ -16,7 +16,7 @@ const SPAN = { day: 'the past day', week: 'the past week', month: 'the past mont
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => n.toLocaleString('en-US');
 
-const state = { period: 'week', near: null, at: null, r: DEFAULT_KM, sort: 'big', shown: PAGE };
+const state = { period: 'week', near: null, at: null, r: DEFAULT_KM, sort: 'big', shown: PAGE, hideAft: false };
 // The map zooms to the circle once there is one; this shows the whole world instead.
 let worldView = false;
 // The quake a row's badge asked to see on the map (its id), or null. Dropped once it leaves the list.
@@ -298,6 +298,10 @@ function drawList() {
   const ol = $('list'), note = $('note');
   note.hidden = true;
   let rows;
+  // Hide aftershocks: one row per sequence. Sequences are found in the month feed, so the
+  // box is offered on the live periods only; nAft counts what it hides (or would).
+  let nAft = 0, nAll = 0;
+  const drop = (all) => { const kept = mainsOnly(all, SEQ); nAft = all.length - kept.length; nAll = all.length; return state.hideAft ? kept : all; };
   if (ever() && HIST.status !== 'ok') {
     rows = [];
     note.hidden = false;
@@ -316,9 +320,12 @@ function drawList() {
       note.textContent = `The ${state.sort === 'new' ? 'latest' : 'biggest'} ${fmt(HIST_LIMIT)} of ${HIST.counts[0] != null ? fmt(HIST.counts[0]) : 'all'} in the catalogue. Older and smaller quakes are under-recorded, more so outside the US.`;
     }
   } else if (at) {
-    rows = sortEvents(nearEvents(list, at, state.r), sortBy());
+    rows = drop(sortEvents(nearEvents(list, at, state.r), sortBy()));
     $('listTitle').textContent = `${SORT_WORD[sortBy()]} within ${fmt(state.r)} km of ${hereLabel()}`;
-    if (!rows.length) {
+    if (!rows.length && nAll) {
+      note.hidden = false;
+      note.textContent = `All ${fmt(nAll)} within ${fmt(state.r)} km are aftershocks. Untick "Hide aftershocks" to see them.`;
+    } else if (!rows.length) {
       const n = nearest(list, at);
       note.hidden = false;
       note.textContent = `Nothing of magnitude 2.5 or more within ${fmt(state.r)} km in ${SPAN[state.period]}.` +
@@ -326,7 +333,7 @@ function drawList() {
       if (n) rows = [n];
     }
   } else {
-    rows = sortEvents(list, sortBy());
+    rows = drop(sortEvents(list, sortBy()));
     $('listTitle').textContent = `${SORT_WORD[sortBy()]} in the world ${WORDS[state.period]}`;
   }
   ol.replaceChildren(...rows.slice(0, state.shown).map(row));
@@ -334,6 +341,9 @@ function drawList() {
   if (at && !PLACES && !placesP) loadPlaces().then(() => drawList()).catch(() => {});
   $('more').hidden = rows.length <= state.shown;
   $('more').textContent = `Show more (${fmt(rows.length - state.shown)} left)`;
+  $('aftBox').hidden = ever() || !nAft;
+  $('hideAft').checked = state.hideAft;
+  $('aftN').textContent = `(${fmt(nAft)} of ${fmt(nAll)})`;
   $('sortNear').disabled = !at;
   $('sort').value = sortBy();
   $('km').value = String(state.r);
@@ -450,6 +460,7 @@ function wire() {
   for (const r of RADII) { const o = document.createElement('option'); o.value = r; o.textContent = `${fmt(r)} km`; $('km').append(o); }
   $('km').addEventListener('change', () => { state.r = Number($('km').value) || DEFAULT_KM; state.shown = PAGE; drawAll(); });
   $('sort').addEventListener('change', () => { state.sort = $('sort').value; state.shown = PAGE; if (ever()) drawAll(); else { drawList(); sync(); } });
+  $('hideAft').addEventListener('change', () => { state.hideAft = $('hideAft').checked; state.shown = PAGE; drawList(); sync(); });
   $('periods').addEventListener('click', (e) => {
     const p = e.target.closest('button[data-p]')?.dataset.p;
     if (p && (PERIODS[p] || p === HISTORY) && p !== state.period) { state.period = p; state.shown = PAGE; drawAll(); }
@@ -511,7 +522,7 @@ async function tick() {
 
 async function main() {
   const want = decodeState(location.search);
-  Object.assign(state, { period: want.period, r: want.r, sort: want.sort });
+  Object.assign(state, { period: want.period, r: want.r, sort: want.sort, hideAft: want.hideAft });
   pin = want.q; // resolved against the feed by the first drawMap, which also reports it gone
   if (want.at) state.at = { ...want.at, label: latLonLabel(want.at.lat, want.at.lon) };
   wire();

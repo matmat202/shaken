@@ -129,23 +129,28 @@ eq('link: unknown', [L.placeFromLink(pl, 'Atlantis'), L.placeFromLink(pl, '')], 
 // --- URL state -------------------------------------------------------------------------
 eq('defaults encode to nothing', L.encodeState({ period: 'week', r: 500, sort: 'big' }), '');
 const st = { period: 'month', near: 'Palo Alto, California, United States', r: 250, sort: 'new' };
-eq('round trip by name', L.decodeState(L.encodeState(st)), { period: 'month', near: st.near, at: null, r: 250, sort: 'new', q: null });
+eq('round trip by name', L.decodeState(L.encodeState(st)), { period: 'month', near: st.near, at: null, r: 250, sort: 'new', q: null, hideAft: false });
 const st2 = { period: 'day', near: null, at: { lat: 37.44, lon: -122.14 }, r: 500, sort: 'big' };
-eq('round trip by point', L.decodeState(L.encodeState(st2)), { ...st2, q: null });
+eq('round trip by point', L.decodeState(L.encodeState(st2)), { ...st2, q: null, hideAft: false });
 eq('a radius without a place is dropped', L.encodeState({ period: 'week', r: 250 }), '');
-eq('junk falls back', L.decodeState('?p=year&r=7&sort=x&at=999,0'), { period: 'week', near: null, at: null, r: 500, sort: 'big', q: null });
+eq('junk falls back', L.decodeState('?p=year&r=7&sort=x&at=999,0'), { period: 'week', near: null, at: null, r: 500, sort: 'big', q: null, hideAft: false });
 eq('a name beats a point', L.decodeState('?near=Lagos&at=1,2').at, null);
+// ?aft=hide -- the list with aftershocks left out. Off is the default and writes nothing.
+eq('hiding aftershocks rides in the URL', L.encodeState({ period: 'week', r: 500, sort: 'big', hideAft: true }), '?aft=hide');
+eq('showing them writes nothing', L.encodeState({ period: 'week', r: 500, sort: 'big', hideAft: false }), '');
+eq('aft=hide decodes, anything else does not', ['?aft=hide', '?aft=1', '?aft=', ''].map((q) => L.decodeState(q).hideAft), [true, false, false, false]);
+eq('hiding round trips beside a place', L.decodeState(L.encodeState({ ...st, hideAft: true })), { period: 'month', near: st.near, at: null, r: 250, sort: 'new', q: null, hideAft: true });
 
 // ?q= -- the marked quake, so a shared link points at one quake rather than at a view.
 // The ids here are real: nc75455061 and tx2026vcnlki from the frozen feed fixture, and
 // official19060418131226300_12 (1906 San Francisco, 28 chars) from the 1900- archive --
 // the longest id found in the 2,460 measured on 2026-11-17.
 eq('a mark round trips on its own', L.decodeState(L.encodeState({ period: 'week', r: 500, sort: 'big', q: 'nc75455061' })),
-  { period: 'week', near: null, at: null, r: 500, sort: 'big', q: 'nc75455061' });
+  { period: 'week', near: null, at: null, r: 500, sort: 'big', q: 'nc75455061', hideAft: false });
 eq('a mark alone is the only parameter', L.encodeState({ period: 'week', r: 500, sort: 'big', q: 'nc75455061' }), '?q=nc75455061');
 eq('a mark travels beside a place and a period',
   L.decodeState(L.encodeState({ period: 'month', near: 'Palo Alto, California, United States', r: 250, sort: 'new', q: 'tx2026vcnlki' })),
-  { period: 'month', near: 'Palo Alto, California, United States', at: null, r: 250, sort: 'new', q: 'tx2026vcnlki' });
+  { period: 'month', near: 'Palo Alto, California, United States', at: null, r: 250, sort: 'new', q: 'tx2026vcnlki', hideAft: false });
 eq('the longest real id survives, both ways',
   L.decodeState(L.encodeState({ period: 'ever', q: 'official19060418131226300_12' })).q, 'official19060418131226300_12');
 eq('no mark means no q', L.encodeState({ period: 'week', r: 500, sort: 'big', q: null }), '');
@@ -244,7 +249,7 @@ eq('ago in months and years', [59 * D, 61 * D, 400 * D, 23 * 30.44 * D, 25 * 30.
 eq('a 1906 quake is 120 years ago', L.ago(Date.UTC(1906, 3, 18, 13, 12), now), '120 years ago');
 eq('p=ever decodes', L.decodeState('?p=ever&near=Lagos').period, 'ever');
 eq('p=ever round trips', L.decodeState(L.encodeState({ period: 'ever', near: null, at: { lat: 37.44, lon: -122.14 }, r: 100, sort: 'big' })),
-  { period: 'ever', near: null, at: { lat: 37.44, lon: -122.14 }, r: 100, sort: 'big', q: null });
+  { period: 'ever', near: null, at: { lat: 37.44, lon: -122.14 }, r: 100, sort: 'big', q: null, hideAft: false });
 const qs = (u) => Object.fromEntries(new URL(u).searchParams);
 const hn = L.historyURLs({ at: { lat: 37.4419, lon: -122.143 }, r: 250, sort: 'big' });
 ok('near: a query, not a count', new URL(hn.list).pathname === '/fdsnws/event/1/query' && hn.list.startsWith(L.FDSN), hn.list);
@@ -743,6 +748,17 @@ eq('dots at world scale, crowded or not', L.dotScale([-180, -85, 360, 160], Arra
   const after = [...real.values()].filter((v) => v.main).length;
   eq('fixture: 349 aftershocks of an M5+ quake', after, 349);
   eq('fixture: biggest sequence has 91', Math.max(...[...real.values()].map((v) => v.n || 0)), 91);
+  // mainsOnly: the list with aftershocks gone, order kept, mainshocks kept with their count.
+  const evs = L.parseFeed(JSON.parse(readFileSync(fixture('fixture.json'), 'utf8'))).events;
+  const kept = L.mainsOnly(evs, real);
+  eq('mainsOnly: the fixture keeps all but its 349 aftershocks', [evs.length - kept.length, kept.length], [349, evs.length - 349]);
+  eq('mainsOnly: no aftershock is kept', kept.some((e) => real.get(e.id)?.main), false);
+  eq('mainsOnly: the Panama 7.7 stays, counting its 91', kept.filter((e) => real.get(e.id)?.n === 91).length, 1);
+  eq('mainsOnly keeps the order it was given', kept.map((e) => e.id), evs.filter((e) => kept.includes(e)).map((e) => e.id));
+  const toy = [E('main', 7.0, 0, 0), E('big', 6.0, 1, 0.5), E('out', 4.0, 3, -0.7), E('in', 4.0, 3, 0.6), E('fore', 4.0, -1, 0.1)];
+  eq('mainsOnly on the made-up sequence: the M6 aftershock goes, the rest stay in order',
+     L.mainsOnly(toy, s).map((e) => e.id), ['main', 'out', 'fore']);
+  eq('mainsOnly with no sequences keeps everything', L.mainsOnly(toy, new Map()).length, 5);
 }
 
 // --- assumed depths (USGS network defaults, origin depth-type "operator assigned") ----
