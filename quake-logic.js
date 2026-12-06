@@ -80,6 +80,14 @@ export function fastListURL(listURL, counts) { // counts: { [minMagnitude]: coun
 }
 export const biggest = (events, n = HIST_LIMIT) => sortEvents(events, 'big').slice(0, n);
 
+// USGS fills a depth it could not solve with a network default (origin depth-type "operator
+// assigned"). Measured 2026-12-05 on the month feed by fetching every event's origin: 641 of
+// 2,140 (30%; 59% of M5+), all but 7 caught by this table, 6 false hits. 33 is the NEIC default
+// before ~2000 (8 of 8 sampled in the 1973- M6 catalogue). Such a depth is not a measurement.
+export const DEFAULT_DEPTHS = { us: [5, 10, 33, 35], ak: [5, 10, 20] };
+export const assumedDepth = (net, depth) => (DEFAULT_DEPTHS[net] || []).includes(depth);
+export const depthLabel = (e) => `${Math.round(e.depth)} km deep${e.depthAssumed ? ' (assumed)' : ''}`;
+
 export function parseFeed(doc) {
   const events = [];
   for (const f of (doc && doc.features) || []) {
@@ -90,6 +98,7 @@ export function parseFeed(doc) {
     events.push({
       id: f.id, mag: p.mag, place: p.place || 'Unnamed location', time: p.time,
       lat, lon, depth: Number.isFinite(depth) ? depth : null,
+      depthAssumed: Number.isFinite(depth) && assumedDepth(p.net, depth),
       url: p.url || '', felt: p.felt || 0, tsunami: !!p.tsunami, alert: p.alert || null,
       // USGS issues an aftershock forecast (product 'oaf') for US M4+ and the world's big ones.
       oaf: typeof p.types === 'string' && p.types.includes(',oaf,'),

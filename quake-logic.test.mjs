@@ -745,5 +745,19 @@ eq('dots at world scale, crowded or not', L.dotScale([-180, -85, 360, 160], Arra
   eq('fixture: biggest sequence has 91', Math.max(...[...real.values()].map((v) => v.n || 0)), 91);
 }
 
+// --- assumed depths (USGS network defaults, origin depth-type "operator assigned") ----
+{
+  const q = (net, depth, extra = {}) => L.parseFeed({ features: [{ id: 'd', properties: { type: 'earthquake', mag: 4, time: 1, net, ...extra }, geometry: { coordinates: [0, 0, depth] } }] }).events[0];
+  // Each real case from the 2026-12-05 month probe (state/scratch/shaken-depth/depthtype.json).
+  eq('us 10 / 35 / 5 / 33 are assumed', [10, 35, 5, 33].map((d) => q('us', d).depthAssumed), [true, true, true, true]);
+  eq('ak 5 / 10 / 20 are assumed', [5, 10, 20].map((d) => q('ak', d).depthAssumed), [true, true, true]);
+  eq('a solved depth is not: us 10.235, 130.245, 9, 20', [10.235, 130.245, 9, 20].map((d) => q('us', d).depthAssumed), [false, false, false, false]);
+  eq('ak 35 and 33 are not ak defaults', [35, 33].map((d) => q('ak', d).depthAssumed), [false, false]);
+  eq('a regional network at 10 is not flagged (nc solves its own)', [q('nc', 10).depthAssumed, q('ci', 5).depthAssumed], [false, false]);
+  eq('no net (old fixtures) never flags', q(undefined, 10).depthAssumed, false);
+  eq('no depth is not an assumed depth', q('us', undefined).depthAssumed, false);
+  eq('label says when assumed', [L.depthLabel(q('us', 10)), L.depthLabel(q('us', 10.6)), L.depthLabel(q('nc', 10))], ['10 km deep (assumed)', '11 km deep', '10 km deep']);
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

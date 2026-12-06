@@ -1,6 +1,6 @@
 // Shaken: the page. Logic lives in quake-logic.js; this file only reads and draws.
 import {
-  PERIODS, RADII, DEFAULT_KM, parseFeed, inPeriod, sortEvents, nearEvents, nearest, summary,
+  PERIODS, RADII, DEFAULT_KM, parseFeed, depthLabel, inPeriod, sortEvents, nearEvents, nearest, summary,
   band, dotR, fmtMag, ago, whenLabel, kmLabel, latLonLabel, matchPlaces, placeLabel, placeFromLink, P,
   encodeState, decodeState, HISTORY, HIST_LIMIT, HIST_MAGS, historyURLs, fastListURL, biggest, feltHere, FELT_WORDS,
   DETAIL, forecastURL, aftershockOutlook, pct, ringPoints, mapView, dotScale, WORLD_VIEW,
@@ -223,7 +223,7 @@ function row(e) {
     const there = thereLabel(e.time, TZ_AT.get(e.id), READER_TZ);
     if (there) bits.push(there);
   }
-  if (e.depth != null) bits.push(`${Math.round(e.depth)} km deep`);
+  if (e.depth != null) bits.push(depthLabel(e));
   if (e.felt) bits.push(`${fmt(e.felt)} felt report${e.felt === 1 ? '' : 's'}`);
   meta.textContent = bits.join(' · ');
   if (e.d != null) { const b = document.createElement('b'); b.textContent = ` · ${kmLabel(e.d)} away`; meta.append(b); }
