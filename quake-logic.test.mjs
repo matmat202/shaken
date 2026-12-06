@@ -759,6 +759,36 @@ eq('dots at world scale, crowded or not', L.dotScale([-180, -85, 360, 160], Arra
   eq('mainsOnly on the made-up sequence: the M6 aftershock goes, the rest stay in order',
      L.mainsOnly(toy, s).map((e) => e.id), ['main', 'out', 'fore']);
   eq('mainsOnly with no sequences keeps everything', L.mainsOnly(toy, new Map()).length, 5);
+
+  // fadedDots: the map's faded set, which must equal "not in the list below". In `toy`
+  // the aftershocks are 'big' and 'in'; the circle below holds 'main' and 'big', so the
+  // two reasons overlap on 'in' and disagree on both 'big' (inside, aftershock) and
+  // 'out' (outside, not one) -- the cases that tell a union apart from either half.
+  const fdOf = (r) => [[...r.ids].sort(), r.aft];
+  const fd = (inside, hideAft) => fdOf(L.fadedDots(toy, inside, s, hideAft));
+  const CIRCLE = new Set(['main', 'big']);
+  eq('fadedDots: no circle, box unticked, nothing is faded', fd(null, false), [[], 0]);
+  eq('fadedDots: no circle, box ticked, exactly the aftershocks fade', fd(null, true), [['big', 'in'], 2]);
+  eq('fadedDots: a circle alone fades what is outside it and counts no aftershock',
+     fd(CIRCLE, false), [['fore', 'in', 'out'], 0]);
+  eq('fadedDots: circle and box together fade the union, aft counting aftershocks alone',
+     fd(CIRCLE, true), [['big', 'fore', 'in', 'out'], 2]);
+  eq('fadedDots: an aftershock INSIDE the circle still fades when the box is ticked',
+     L.fadedDots(toy, CIRCLE, s, true).ids.has('big'), true);
+  eq("fadedDots: an aftershock inside the circle is not faded when the box is not",
+     L.fadedDots(toy, CIRCLE, s, false).ids.has('big'), false);
+  eq('fadedDots: aft does not count a faded dot that is merely outside the circle',
+     L.fadedDots(toy, new Set(['main']), s, false).aft, 0);
+  eq('fadedDots: null inside is no circle, not an empty one', L.fadedDots(toy, null, s, false).ids.size, 0);
+  eq('fadedDots: an empty circle fades every dot', L.fadedDots(toy, new Set(), s, false).ids.size, 5);
+  eq('fadedDots: no sequences means nothing to hide', fdOf(L.fadedDots(toy, null, new Map(), true)), [[], 0]);
+  eq('fadedDots: a missing sequence map is survived', L.fadedDots(toy, null, undefined, true).aft, 0);
+  // the frozen real feed: the map must fade exactly the rows mainsOnly drops from the list
+  const fade = L.fadedDots(evs, null, real, true);
+  eq('fixture: the box fades the same 349 the list drops', [fade.ids.size, fade.aft], [349, 349]);
+  eq('fixture: every faded id is one mainsOnly dropped',
+     [...fade.ids].every((id) => !kept.some((e) => e.id === id)) && kept.every((e) => !fade.ids.has(e.id)), true);
+  eq('fixture: unticked, the box fades nothing', L.fadedDots(evs, null, real, false).ids.size, 0);
 }
 
 // --- assumed depths (USGS network defaults, origin depth-type "operator assigned") ----

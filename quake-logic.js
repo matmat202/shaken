@@ -139,6 +139,24 @@ export function sequences(events) {
 // carrying the count. A mainshock that is itself someone's aftershock goes too.
 export const mainsOnly = (list, seq) => list.filter((e) => !seq.get(e.id)?.main);
 
+// Which dots the map draws faded: the ones the list below it is NOT carrying, so the two
+// agree at a glance. Two reasons share one look because to a reader they are one fact --
+// "that one is not in the list": the quake is outside the circle (`inside` is the set of
+// ids within it, null when there is no circle), or 'Hide aftershocks' is ticked and it is
+// one. `aft` counts the second reason ALONE -- it is what the map says out loud, beside
+// the list's own "(N of M)", and the two must be able to disagree: a faded dot outside
+// the circle is not an aftershock.
+export function fadedDots(list, inside, seq, hideAft) {
+  const ids = new Set();
+  let aft = 0;
+  for (const e of list) {
+    const isAft = !!(hideAft && seq?.get(e.id)?.main);
+    if (isAft) aft++;
+    if (isAft || (inside && !inside.has(e.id))) ids.add(e.id);
+  }
+  return { ids, aft };
+}
+
 // The words a list row carries for its sequence: '' for a quake in none.
 export function seqLabel(info) {
   if (!info) return '';

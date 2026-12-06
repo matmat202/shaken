@@ -4,7 +4,7 @@ import {
   band, dotR, fmtMag, ago, whenLabel, kmLabel, latLonLabel, matchPlaces, placeLabel, placeFromLink, P,
   encodeState, decodeState, HISTORY, HIST_LIMIT, HIST_MAGS, historyURLs, fastListURL, biggest, feltHere, FELT_WORDS,
   DETAIL, forecastURL, aftershockOutlook, pct, ringPoints, mapView, dotScale, WORLD_VIEW,
-  nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel, sequences, seqLabel, mainsOnly,
+  nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel, sequences, seqLabel, mainsOnly, fadedDots,
 } from './quake-logic.js';
 
 const FEED = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_month.geojson';
@@ -62,6 +62,10 @@ function drawMap() {
   const list = events(), at = here();
   const near = at ? nearEvents(list, at, state.r) : null;
   const inside = near ? new Set(near.map((e) => e.id)) : null;
+  // The map follows the list's 'Hide aftershocks' box so the two show the same set. Only
+  // on the live periods: drawList hides the box on 'ever', and SEQ is built from the month
+  // feed, which means nothing to the 1900 catalogue (whose ids it could still collide with).
+  const faded = fadedDots(list, inside, SEQ, state.hideAft && !ever());
   // Zoomed to the circle, and to the nearest quake when the circle is empty.
   const V = at && !worldView ? mapView(at, state.r, near.length ? null : nearest(list, at)) : WORLD_VIEW;
   const wraps = V[0] < -180 || V[0] + V[2] > 180;
@@ -78,7 +82,7 @@ function drawMap() {
   const settled = ever() ? HIST.status === 'ok' : !!FEEDDOC;
   if (pin && !pinned && settled) { pinGone = true; pin = null; }
   for (const e of list.slice().sort((a, b) => (a === pinned) - (b === pinned) || a.mag - b.mag)) {
-    const c = el('circle', { class: `q b${band(e.mag)}${inside && !inside.has(e.id) ? ' out' : ''}`,
+    const c = el('circle', { class: `q b${band(e.mag)}${faded.ids.has(e.id) ? ' out' : ''}`,
       cx: e.lon.toFixed(2), cy: (-e.lat).toFixed(2), r: (dotR(e.mag) * k).toFixed(3), 'data-id': e.id }, g);
     el('title', {}, c).textContent = `M${fmtMag(e.mag)} · ${e.place} · ${ago(e.time, Date.now())}`;
   }
@@ -108,7 +112,8 @@ function drawMap() {
   $('zoom').hidden = !at;
   $('zoom').textContent = worldView ? 'Zoom to the circle' : 'Show the whole world';
   svg.setAttribute('aria-label', `${V[2] === WORLD_VIEW[2] ? 'World map' : 'Map'} of ${fmt(list.length)} earthquakes in ${SPAN[state.period]}` +
-    (at ? `, with a ${state.r} km circle around ${hereLabel()}` : ''));
+    (at ? `, with a ${state.r} km circle around ${hereLabel()}` : '') +
+    (faded.aft ? `, ${fmt(faded.aft)} aftershocks drawn faded` : ''));
   svg.addEventListener('click', (ev) => {
     const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
     const m = svg.getScreenCTM(); if (!m) return;
@@ -460,7 +465,7 @@ function wire() {
   for (const r of RADII) { const o = document.createElement('option'); o.value = r; o.textContent = `${fmt(r)} km`; $('km').append(o); }
   $('km').addEventListener('change', () => { state.r = Number($('km').value) || DEFAULT_KM; state.shown = PAGE; drawAll(); });
   $('sort').addEventListener('change', () => { state.sort = $('sort').value; state.shown = PAGE; if (ever()) drawAll(); else { drawList(); sync(); } });
-  $('hideAft').addEventListener('change', () => { state.hideAft = $('hideAft').checked; state.shown = PAGE; drawList(); sync(); });
+  $('hideAft').addEventListener('change', () => { state.hideAft = $('hideAft').checked; state.shown = PAGE; drawList(); drawMap(); sync(); });
   $('periods').addEventListener('click', (e) => {
     const p = e.target.closest('button[data-p]')?.dataset.p;
     if (p && (PERIODS[p] || p === HISTORY) && p !== state.period) { state.period = p; state.shown = PAGE; drawAll(); }
