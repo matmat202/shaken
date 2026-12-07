@@ -2,7 +2,7 @@
 import {
   PERIODS, RADII, DEFAULT_KM, parseFeed, depthLabel, inPeriod, sortEvents, nearEvents, nearest, summary,
   band, dotR, fmtMag, ago, whenLabel, kmLabel, latLonLabel, matchPlaces, placeLabel, placeFromLink, P,
-  encodeState, decodeState, HISTORY, HIST_LIMIT, HIST_MAGS, historyURLs, fastListURL, biggest, feltHere, FELT_WORDS,
+  encodeState, decodeState, HISTORY, HIST_LIMIT, HIST_MAGS, historyURLs, fastListURL, biggest, feltHere, FELT_WORDS, widenings, widenLabel,
   DETAIL, forecastURL, aftershockOutlook, pct, ringPoints, mapView, dotScale, WORLD_VIEW,
   nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel, sequences, seqLabel, mainsOnly, fadedDots,
 } from './quake-logic.js';
@@ -300,8 +300,8 @@ async function toggleForecast(e, b, t) {
 
 function drawList() {
   const list = events(), at = here();
-  const ol = $('list'), note = $('note');
-  note.hidden = true;
+  const ol = $('list'), note = $('note'), wide = $('widen');
+  note.hidden = true; wide.hidden = true; wide.replaceChildren();
   let rows;
   // Hide aftershocks: one row per sequence. Sequences are found in the month feed, so the
   // box is offered on the live periods only; nAft counts what it hides (or would).
@@ -336,6 +336,16 @@ function drawList() {
       note.textContent = `Nothing of magnitude 2.5 or more within ${fmt(state.r)} km in ${SPAN[state.period]}.` +
         (n ? ` The nearest was ${kmLabel(n.d)} away:` : '');
       if (n) rows = [n];
+      // Counted as the list would count them, so a ticked "Hide aftershocks" holds there too.
+      const count = (p, r) => { const l = nearEvents(inPeriod(ALL, now(), p), at, r); return (state.hideAft ? mainsOnly(l, SEQ) : l).length; };
+      const ws = widenings(count, state.period, state.r);
+      for (const w of ws) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'widen'; b.textContent = widenLabel(w, state.period, state.r);
+        b.addEventListener('click', () => { state.period = w.period; state.r = w.r; state.shown = PAGE; drawAll(); });
+        wide.append(b);
+      }
+      wide.hidden = !ws.length;
     }
   } else {
     rows = drop(sortEvents(list, sortBy()));

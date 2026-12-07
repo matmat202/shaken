@@ -805,5 +805,34 @@ eq('dots at world scale, crowded or not', L.dotScale([-180, -85, 360, 160], Arra
   eq('label says when assumed', [L.depthLabel(q('us', 10)), L.depthLabel(q('us', 10.6)), L.depthLabel(q('nc', 10))], ['10 km deep (assumed)', '11 km deep', '10 km deep']);
 }
 
+// --- empty circle: the ways out -------------------------------------------------------
+{
+  // A made-up count table: period -> radius -> how many the list would hold.
+  const T = (t) => (p, r) => (t[p] && t[p][r]) || 0;
+  const W = (t, p, r) => L.widenings(T(t), p, r);
+  eq('the nearest longer period with something, not the longest',
+    W({ week: { 500: 4 }, month: { 500: 9 } }, 'day', 500), [{ period: 'week', r: 500, n: 4 }]);
+  eq('skips a longer period that is empty too',
+    W({ week: { 500: 0 }, month: { 500: 2 } }, 'day', 500), [{ period: 'month', r: 500, n: 2 }]);
+  eq('never offers a shorter or the same period',
+    W({ day: { 500: 5 }, week: { 500: 5 } }, 'week', 500), [{ period: 'ever', r: 500, n: null }]);
+  eq('the smallest wider circle with something, and its count in THIS period',
+    W({ week: { 1000: 0, 2500: 1 }, month: { 2500: 6 } }, 'week', 500),
+    [{ period: 'ever', r: 500, n: null }, { period: 'week', r: 2500, n: 1 }]);
+  eq('picks 1,000 km over 2,500 km when both hold some',
+    W({ day: { 250: 0, 500: 2, 1000: 3, 2500: 8 } }, 'day', 100),
+    [{ period: 'ever', r: 100, n: null }, { period: 'day', r: 500, n: 2 }]);
+  eq('never a smaller circle', W({ day: { 100: 3, 250: 3 } }, 'day', 500), [{ period: 'ever', r: 500, n: null }]);
+  eq('no wider circle past the widest', W({ day: { 2500: 0 } }, 'day', 2500), [{ period: 'ever', r: 2500, n: null }]);
+  eq('both ways out at once', W({ month: { 250: 3 }, week: { 1000: 7 } }, 'week', 250),
+    [{ period: 'month', r: 250, n: 3 }, { period: 'week', r: 1000, n: 7 }]);
+  eq('labels', [
+    L.widenLabel({ period: 'month', r: 500, n: 1234 }, 'week', 500),
+    L.widenLabel({ period: 'ever', r: 2500, n: null }, 'month', 2500),
+    L.widenLabel({ period: 'day', r: 1000, n: 2 }, 'day', 250),
+    L.widenLabel({ period: 'week', r: 2500, n: 1 }, 'week', 500),
+  ], ['Past month: 1,234 within 500 km', 'Since 1900 within 2,500 km', 'Within 1,000 km: 2 in the past day', 'Within 2,500 km: 1 in the past week']);
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -96,6 +96,8 @@ ol.list .after{font-size:13px;margin-top:6px;padding:6px 8px;border-left:3px sol
 ol.list .after .h{font-weight:600}
 .tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--sea);color:var(--ink);margin-left:6px}
 .tag.yellow{background:#f3d36b;color:#2a2000}.tag.orange{background:#f39a4d;color:#2a1200}.tag.red{background:#c8281c;color:#fff}
+.widen-row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.widen-row[hidden]{display:none}
+.widen{font:inherit;font-size:14px;font-weight:600;color:var(--accent);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer}
 .more{display:block;margin:10px auto 0;font:inherit;font-weight:600;color:var(--accent);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 16px;cursor:pointer}
 footer{font-size:12px;color:var(--ink-2);line-height:1.5;margin:18px 2px 8px}
 [hidden]{display:none!important}
@@ -149,6 +151,7 @@ input,select,textarea{font-size:16px!important}
 </div>
 <label class="aftx" id="aftBox" hidden><input type="checkbox" id="hideAft"> Hide aftershocks <span id="aftN"></span></label>
 <p id="note" hidden></p>
+<div class="widen-row" id="widen" hidden></div>
 <ol class="list" id="list"></ol>
 <button type="button" class="more" id="more" hidden>Show more</button>
 <p class="sub"><a href="story/">One in five of the world's town-dwellers lives within 100 km of a big quake. A story →</a></p>

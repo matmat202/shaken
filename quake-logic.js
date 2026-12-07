@@ -203,6 +203,27 @@ export function nearEvents(events, at, radius) {
   return out;
 }
 
+// When the circle is empty, the one-tap ways out, each naming what it would show.
+// `count(period, r)` is how many rows the list would hold there. First a longer live period
+// at the same radius ("has anything shaken here lately?"), else Since 1900, which the month
+// feed cannot rule out; then the smallest wider circle that holds something this period.
+export function widenings(count, period, r) {
+  const out = [];
+  const p = Object.keys(PERIODS).find((q) => PERIODS[q] > PERIODS[period] && count(q, r) > 0);
+  out.push(p ? { period: p, r, n: count(p, r) } : { period: HISTORY, r, n: null });
+  const R = RADII.find((x) => x > r && count(period, x) > 0);
+  if (R) out.push({ period, r: R, n: count(period, R) });
+  return out;
+}
+const PAST = { day: 'Past day', week: 'Past week', month: 'Past month' };
+const IN_PAST = { day: 'in the past day', week: 'in the past week', month: 'in the past month' };
+export function widenLabel(w, period, r) {
+  const n = (x) => x.toLocaleString('en-US'), k = `${n(w.r)} km`;
+  if (w.period === HISTORY) return `Since 1900 within ${k}`;
+  if (w.period !== period) return `${PAST[w.period]}: ${n(w.n)} within ${k}`;
+  return `Within ${k}: ${n(w.n)} ${IN_PAST[period]}`;
+}
+
 // The closest event of all, for "nothing within 500 km; the nearest was 1,240 km away".
 export function nearest(events, at) {
   let best = null;
