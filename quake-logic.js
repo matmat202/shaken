@@ -224,6 +224,14 @@ export function widenLabel(w, period, r) {
   return `Within ${k}: ${n(w.n)} ${IN_PAST[period]}`;
 }
 
+// What the "Hide aftershocks" box would hide, said in full: a bare "(9 of 22)" read as
+// a score, not as "9 of the 22 quakes in this list are aftershocks".
+export function aftLabel(nAft, nAll) {
+  const n = (x) => x.toLocaleString('en-US');
+  if (nAft >= nAll) return nAll === 1 ? '(the one quake here)' : `(all ${n(nAll)} quakes here)`;
+  return `(${n(nAft)} of these ${n(nAll)} quakes)`;
+}
+
 // The closest event of all, for "nothing within 500 km; the nearest was 1,240 km away".
 export function nearest(events, at) {
   let best = null;

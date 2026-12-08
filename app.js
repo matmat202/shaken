@@ -1,7 +1,7 @@
 // Shaken: the page. Logic lives in quake-logic.js; this file only reads and draws.
 import {
   PERIODS, RADII, DEFAULT_KM, parseFeed, depthLabel, inPeriod, sortEvents, nearEvents, nearest, summary,
-  band, dotR, fmtMag, ago, whenLabel, kmLabel, latLonLabel, matchPlaces, placeLabel, placeFromLink, P,
+  band, dotR, fmtMag, ago, whenLabel, kmLabel, latLonLabel, matchPlaces, placeLabel, placeFromLink, aftLabel, P,
   encodeState, decodeState, HISTORY, HIST_LIMIT, HIST_MAGS, historyURLs, fastListURL, biggest, feltHere, FELT_WORDS, widenings, widenLabel,
   DETAIL, forecastURL, aftershockOutlook, pct, ringPoints, mapView, dotScale, WORLD_VIEW,
   nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel, sequences, seqLabel, mainsOnly, fadedDots,
@@ -358,7 +358,7 @@ function drawList() {
   $('more').textContent = `Show more (${fmt(rows.length - state.shown)} left)`;
   $('aftBox').hidden = ever() || !nAft;
   $('hideAft').checked = state.hideAft;
-  $('aftN').textContent = `(${fmt(nAft)} of ${fmt(nAll)})`;
+  $('aftN').textContent = aftLabel(nAft, nAll);
   $('sortNear').disabled = !at;
   $('sort').value = sortBy();
   $('km').value = String(state.r);

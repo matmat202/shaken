@@ -834,5 +834,12 @@ eq('dots at world scale, crowded or not', L.dotScale([-180, -85, 360, 160], Arra
   ], ['Past month: 1,234 within 500 km', 'Since 1900 within 2,500 km', 'Within 1,000 km: 2 in the past day', 'Within 2,500 km: 1 in the past week']);
 }
 
+// The "Hide aftershocks" count says what it counts; every branch at its own edge.
+{
+  eq('aftershock label', [[9, 22], [21, 22], [1234, 5678], [22, 22], [2, 2], [1, 1], [1, 2]].map(([a, n]) => L.aftLabel(a, n)),
+    ['(9 of these 22 quakes)', '(21 of these 22 quakes)', '(1,234 of these 5,678 quakes)', '(all 22 quakes here)',
+     '(all 2 quakes here)', '(the one quake here)', '(1 of these 2 quakes)']);
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
