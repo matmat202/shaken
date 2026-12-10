@@ -4,7 +4,7 @@ import {
   band, dotR, fmtMag, ago, whenLabel, kmLabel, latLonLabel, matchPlaces, placeLabel, placeFromLink, aftLabel, P,
   encodeState, decodeState, HISTORY, HIST_LIMIT, HIST_MAGS, historyURLs, fastListURL, biggest, feltHere, FELT_WORDS, widenings, widenLabel,
   DETAIL, forecastURL, aftershockOutlook, pct, ringPoints, mapView, dotScale, WORLD_VIEW,
-  nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel, sequences, seqLabel, mainsOnly, fadedDots,
+  nearestPlace, coarse, refreshDue, pinAt, dotAt, tapPoint, SORT_WORD, zoneAt, thereLabel, sequences, seqLabel, mainsOnly, fadedDots, histLabels,
 } from './quake-logic.js';
 
 const FEED = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_month.geojson';
@@ -146,19 +146,16 @@ function drawHistStats() {
   const mags = HIST_MAGS[here() ? 'near' : 'world'];
   const ids = ['sN', 's5', 's6'];
   ids.forEach((id, i) => {
-    $(id + 'l').textContent = i ? `M${mags[i]} or more` : `earthquakes M${mags[i]}+`;
+    $(id + 'l').textContent = i ? `M${mags[i]} or more` : histLabels({ at: here(), r: state.r }).nl;
     const c = HIST.counts[i];
     $(id).textContent = HIST.status === 'error' ? '–' : c == null ? '…' : fmt(c);
   });
   const big = HIST.status === 'ok' ? summary(HIST.events).max : null;
   if (HIST.status === 'loading') { $('sMax').textContent = 'Asking the USGS catalogue…'; $('sMaxSub').textContent = 'every quake since 1900'; }
   else if (HIST.status === 'error') { $('sMax').textContent = 'Could not reach the USGS catalogue.'; $('sMaxSub').textContent = 'Try again in a minute, or pick a shorter period.'; }
-  else if (big && state.sort !== 'new') {
+  else if (big) {
     $('sMax').textContent = `M${fmtMag(big.mag)} · ${big.place}`;
-    $('sMaxSub').textContent = `the biggest since 1900, in ${new Date(big.time).getUTCFullYear()}`;
-  } else if (big) {
-    $('sMax').textContent = `M${fmtMag(big.mag)} · ${big.place}`;
-    $('sMaxSub').textContent = `the biggest of the latest ${fmt(HIST.events.length)}, in ${new Date(big.time).getUTCFullYear()}`;
+    $('sMaxSub').textContent = histLabels({ at: here(), r: state.r, sort: state.sort, n: HIST.events.length, year: new Date(big.time).getUTCFullYear() }).sub;
   } else { $('sMax').textContent = 'None'; $('sMaxSub').textContent = 'in the USGS catalogue since 1900'; }
 }
 

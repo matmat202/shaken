@@ -841,5 +841,22 @@ eq('dots at world scale, crowded or not', L.dotScale([-180, -85, 360, 160], Arra
      '(all 2 quakes here)', '(the one quake here)', '(1 of these 2 quakes)']);
 }
 
+// Since 1900's tiles say whose counts they are: the circle's near a place, the world's
+// otherwise -- each branch, and a radius past 1,000 so the thousands separator shows.
+{
+  const at = { lat: 37.44, lon: -122.14 };
+  eq('since-1900 labels', [
+    L.histLabels({ at, r: 500, sort: 'big', n: 200, year: 1906 }),
+    L.histLabels({ at, r: 2500, sort: 'new', n: 200, year: 2014 }),
+    L.histLabels({ at: null, r: 500, sort: 'big', n: 200, year: 1960 }),
+    L.histLabels({ at: null, r: 500, sort: 'new', n: 1234, year: 2025 }),
+  ].map((x) => [x.nl, x.sub]), [
+    ['M2.5+ within 500 km', 'the biggest within 500 km since 1900, in 1906'],
+    ['M2.5+ within 2,500 km', 'the biggest of the latest 200 within 2,500 km, in 2014'],
+    ['earthquakes M6+', 'the biggest since 1900, in 1960'],
+    ['earthquakes M6+', 'the biggest of the latest 1,234, in 2025'],
+  ]);
+}
+
 console.log(`${fail ? 'FAILED' : 'ok'}: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

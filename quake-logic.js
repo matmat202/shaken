@@ -232,6 +232,19 @@ export function aftLabel(nAft, nAll) {
   return `(${n(nAft)} of these ${n(nAll)} quakes)`;
 }
 
+// Since 1900 near a place, the tiles count the CIRCLE, not the world (historyURLs), while
+// every live period's tiles are the world's. With the same labels, "M7.9 · 1906 San
+// Francisco · the biggest since 1900" read as the world's biggest; it is 1960 Chile, M9.5.
+// So near a place the headline tile and the biggest say whose they are.
+export function histLabels({ at, r, sort, n, year }) {
+  const f = (x) => x.toLocaleString('en-US'), mags = HIST_MAGS[at ? 'near' : 'world'];
+  const where = at ? ` within ${f(r)} km` : '';
+  return {
+    nl: at ? `M${mags[0]}+${where}` : `earthquakes M${mags[0]}+`,
+    sub: sort === 'new' ? `the biggest of the latest ${f(n)}${where}, in ${year}` : `the biggest${where} since 1900, in ${year}`,
+  };
+}
+
 // The closest event of all, for "nothing within 500 km; the nearest was 1,240 km away".
 export function nearest(events, at) {
   let best = null;
